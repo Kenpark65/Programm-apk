@@ -1,3 +1,4 @@
+# Builds the PC-Dashboard Android APK
 name: Dashboard APK
 on:
   workflow_dispatch:
