@@ -1,0 +1,382 @@
+name: Dashboard APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/dashboard.yml"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Projekt erzeugen
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/_dashboard" && cd "$GITHUB_WORKSPACE/_dashboard"
+          mkdir -p "$(dirname app/build.gradle.kts)"
+          cat > app/build.gradle.kts <<'EOF_DATEI'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "de.pcdashboard"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "de.pcdashboard"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              buildTypes {
+                  release { isMinifyEnabled = false }
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+          }
+
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+          }
+          EOF_DATEI
+          mkdir -p "$(dirname app/src/main/AndroidManifest.xml)"
+          cat > app/src/main/AndroidManifest.xml <<'EOF_DATEI'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="PC-Dashboard"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@style/Theme.Dashboard">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF_DATEI
+          mkdir -p "$(dirname app/src/main/assets/offline.html)"
+          cat > app/src/main/assets/offline.html <<'EOF_DATEI'
+          <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PC offline</title>
+          <style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b0d0f;color:#e6ebee;font-family:sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+          h1{color:#19c9cc;margin:0 0 8px}p{color:#79858c;margin:0 0 24px}button{background:#14292b;color:#19c9cc;border:1.5px solid #19c9cc;border-radius:14px;font-size:18px;padding:14px 28px}</style></head>
+          <body><h1>PC nicht erreichbar</h1><p>Ist der PC eingeschaltet und<br>das WireGuard-VPN (oder WLAN) aktiv?</p><button onclick="neu()">Erneut versuchen</button>
+          <script>function neu(){var u="";try{u=new URLSearchParams(location.search).get("url")}catch(e){}if(u){location.href=u}else{history.back()}}</script></body></html>
+          EOF_DATEI
+          mkdir -p "$(dirname app/src/main/java/de/pcdashboard/MainActivity.kt)"
+          cat > app/src/main/java/de/pcdashboard/MainActivity.kt <<'EOF_DATEI'
+          package de.pcdashboard
+
+          import android.annotation.SuppressLint
+          import android.net.Uri
+          import android.os.Bundle
+          import android.view.View
+          import android.webkit.JsResult
+          import android.webkit.WebChromeClient
+          import android.webkit.WebResourceError
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.widget.Button
+          import android.widget.EditText
+          import android.widget.TextView
+          import androidx.activity.OnBackPressedCallback
+          import androidx.appcompat.app.AlertDialog
+          import androidx.appcompat.app.AppCompatActivity
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var web: WebView
+              private lateinit var titel: TextView
+              private lateinit var leiste: View
+              private var adresse = ""
+              private var zeigtOffline = false
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  web = findViewById(R.id.web)
+                  titel = findViewById(R.id.titel)
+                  leiste = findViewById(R.id.leiste)
+                  val prefs = getSharedPreferences("dashboard_web", MODE_PRIVATE)
+                  adresse = prefs.getString("url", "") ?: ""
+
+                  // Bildschirm bleibt an, solange das Dashboard offen ist
+                  web.keepScreenOn = true
+                  web.setBackgroundColor(0xFF0B0D0F.toInt())
+
+                  with(web.settings) {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      textZoom = 100
+                      useWideViewPort = false
+                      loadWithOverviewMode = false
+                      allowFileAccess = false
+                      cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                  }
+
+                  web.webChromeClient = object : WebChromeClient() {
+                      override fun onJsAlert(
+                          view: WebView?, url: String?, message: String?, result: JsResult
+                      ): Boolean {
+                          AlertDialog.Builder(this@MainActivity)
+                              .setMessage(message.orEmpty())
+                              .setPositiveButton("OK") { _, _ -> result.confirm() }
+                              .setOnCancelListener { result.cancel() }
+                              .show()
+                          return true
+                      }
+                  }
+
+                  web.webViewClient = object : WebViewClient() {
+                      override fun shouldOverrideUrlLoading(
+                          view: WebView?, request: WebResourceRequest?
+                      ): Boolean {
+                          val s = request?.url?.scheme
+                          return s != "http" && s != "https" && s != "file"
+                      }
+
+                      override fun onPageFinished(view: WebView?, url: String?) {
+                          zeigtOffline = url?.startsWith("file:///android_asset") == true
+                          titel.text = if (zeigtOffline) "PC offline" else "PC-Dashboard"
+                      }
+
+                      override fun onReceivedError(
+                          view: WebView?, request: WebResourceRequest?, error: WebResourceError?
+                      ) {
+                          if (request?.isForMainFrame == true && !zeigtOffline) {
+                              zeigtOffline = true
+                              titel.text = "PC offline"
+                              view?.loadUrl(
+                                  "file:///android_asset/offline.html?url=" + Uri.encode(adresse)
+                              )
+                          }
+                      }
+                  }
+
+                  findViewById<Button>(R.id.btnAdresse).setOnClickListener { adresseDialog() }
+                  findViewById<Button>(R.id.btnNeu).setOnClickListener { laden() }
+
+                  // Langer Druck auf den Titel: Kopfleiste ausblenden (mehr Platz fuers Dashboard)
+                  titel.setOnLongClickListener {
+                      leiste.visibility = View.GONE
+                      true
+                  }
+                  // Die ausgeblendete Leiste kommt mit der Zurueck-Taste wieder (siehe unten)
+
+                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                      override fun handleOnBackPressed() {
+                          if (leiste.visibility == View.GONE) {
+                              leiste.visibility = View.VISIBLE
+                          } else if (web.canGoBack() && !zeigtOffline) {
+                              web.goBack()
+                          } else {
+                              finish()
+                          }
+                      }
+                  })
+
+                  if (adresse.isBlank()) adresseDialog() else laden()
+              }
+
+              private fun laden() {
+                  if (adresse.isBlank()) { adresseDialog(); return }
+                  zeigtOffline = false
+                  web.loadUrl(adresse)
+              }
+
+              private fun adresseDialog() {
+                  val eingabe = EditText(this).apply {
+                      setText(adresse)
+                      hint = "http://192.168.178.25:8000/?key=DEIN-KEY"
+                      setSingleLine(true)
+                      setSelection(text.length)
+                  }
+                  val b = AlertDialog.Builder(this)
+                      .setTitle("Dashboard-Adresse")
+                      .setMessage("Adresse des PCs inklusive ?key=...")
+                      .setView(eingabe)
+                      .setPositiveButton("Speichern") { _, _ ->
+                          var v = eingabe.text.toString().trim()
+                          if (v.isNotEmpty()) {
+                              if (!v.startsWith("http://", true) && !v.startsWith("https://", true)) {
+                                  v = "http://$v"
+                              }
+                              adresse = v
+                              getSharedPreferences("dashboard_web", MODE_PRIVATE)
+                                  .edit().putString("url", v).apply()
+                              laden()
+                          }
+                      }
+                  if (adresse.isNotBlank()) b.setNegativeButton("Abbrechen", null)
+                  else b.setCancelable(false)
+                  b.show()
+              }
+
+              override fun onDestroy() {
+                  web.stopLoading()
+                  web.destroy()
+                  super.onDestroy()
+              }
+          }
+          EOF_DATEI
+          mkdir -p "$(dirname app/src/main/res/drawable/ic_fg.xml)"
+          cat > app/src/main/res/drawable/ic_fg.xml <<'EOF_DATEI'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:strokeColor="#19C9CC" android:strokeWidth="5" android:strokeLineCap="round"
+                  android:strokeLineJoin="round" android:fillColor="#00000000"
+                  android:pathData="M28,66 L42,66 L48,46 L58,78 L66,56 L72,66 L80,66" />
+          </vector>
+          EOF_DATEI
+          mkdir -p "$(dirname app/src/main/res/layout/activity_main.xml)"
+          cat > app/src/main/res/layout/activity_main.xml <<'EOF_DATEI'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="#0B0D0F"
+              android:orientation="vertical">
+
+              <LinearLayout
+                  android:id="@+id/leiste"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:background="#14181B"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal"
+                  android:paddingStart="14dp"
+                  android:paddingEnd="6dp">
+
+                  <TextView
+                      android:id="@+id/titel"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:maxLines="1"
+                      android:text="PC-Dashboard"
+                      android:textColor="#E6EBEE"
+                      android:textSize="16sp"
+                      android:textStyle="bold" />
+
+                  <Button
+                      android:id="@+id/btnAdresse"
+                      style="?android:attr/borderlessButtonStyle"
+                      android:layout_width="wrap_content"
+                      android:layout_height="44dp"
+                      android:minWidth="0dp"
+                      android:text="Adresse"
+                      android:textAllCaps="false"
+                      android:textColor="#19C9CC" />
+
+                  <Button
+                      android:id="@+id/btnNeu"
+                      style="?android:attr/borderlessButtonStyle"
+                      android:layout_width="wrap_content"
+                      android:layout_height="44dp"
+                      android:minWidth="0dp"
+                      android:text="↻"
+                      android:textColor="#19C9CC"
+                      android:textSize="20sp" />
+              </LinearLayout>
+
+              <WebView
+                  android:id="@+id/web"
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1" />
+          </LinearLayout>
+          EOF_DATEI
+          mkdir -p "$(dirname app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml)"
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF_DATEI'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_fg" />
+          </adaptive-icon>
+          EOF_DATEI
+          mkdir -p "$(dirname app/src/main/res/values/colors.xml)"
+          cat > app/src/main/res/values/colors.xml <<'EOF_DATEI'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_bg">#0B0D0F</color>
+          </resources>
+          EOF_DATEI
+          mkdir -p "$(dirname app/src/main/res/values/themes.xml)"
+          cat > app/src/main/res/values/themes.xml <<'EOF_DATEI'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.Dashboard" parent="Theme.AppCompat.NoActionBar">
+                  <item name="android:statusBarColor">#14181B</item>
+                  <item name="android:navigationBarColor">#0B0D0F</item>
+                  <item name="android:windowBackground">#0B0D0F</item>
+                  <item name="colorAccent">#19C9CC</item>
+                  <item name="android:textColorPrimary">#FFFFFF</item>
+                  <item name="alertDialogTheme">@style/Dialog.Dashboard</item>
+              </style>
+              <style name="Dialog.Dashboard" parent="Theme.AppCompat.Dialog.Alert">
+                  <item name="colorAccent">#19C9CC</item>
+              </style>
+          </resources>
+          EOF_DATEI
+          mkdir -p "$(dirname build.gradle.kts)"
+          cat > build.gradle.kts <<'EOF_DATEI'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF_DATEI
+          mkdir -p "$(dirname gradle.properties)"
+          cat > gradle.properties <<'EOF_DATEI'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF_DATEI
+          mkdir -p "$(dirname settings.gradle.kts)"
+          cat > settings.gradle.kts <<'EOF_DATEI'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "PCDashboardApp"
+          include(":app")
+          EOF_DATEI
+      - name: APK bauen
+        run: cd "$GITHUB_WORKSPACE/_dashboard" && gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dashboard-APK
+          path: _dashboard/app/build/outputs/apk/debug/app-debug.apk
