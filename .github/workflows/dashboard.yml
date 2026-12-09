@@ -99,6 +99,7 @@ jobs:
           import android.os.Bundle
           import android.view.MotionEvent
           import android.view.View
+          import android.view.animation.AccelerateDecelerateInterpolator
           import android.webkit.JsResult
           import android.webkit.WebChromeClient
           import android.webkit.WebResourceError
@@ -123,6 +124,7 @@ jobs:
               private var zeigtOffline = false
               private var downX = 0f
               private var downY = 0f
+              private var wechselLaeuft = false
 
               private val adresse: String get() = urls[page]
 
@@ -216,11 +218,37 @@ jobs:
               }
 
               private fun wechselSeite(neu: Int) {
-                  if (neu == page) return
-                  page = neu
-                  zeigtOffline = false
-                  updateTitle()
-                  if (adresse.isBlank()) adresseDialog() else laden()
+                  if (neu == page || wechselLaeuft) return
+                  wechselLaeuft = true
+                  val richtung = if (neu > page) -1f else 1f
+                  val breite = web.width.toFloat().coerceAtLeast(1f)
+                  web.animate()
+                      .translationX(richtung * breite * 0.35f)
+                      .alpha(0.35f)
+                      .setDuration(180)
+                      .setInterpolator(AccelerateDecelerateInterpolator())
+                      .withEndAction {
+                          page = neu
+                          zeigtOffline = false
+                          updateTitle()
+                          web.translationX = -richtung * breite * 0.35f
+                          web.alpha = 0.35f
+                          if (adresse.isBlank()) {
+                              wechselLaeuft = false
+                              web.animate().translationX(0f).alpha(1f).setDuration(220).start()
+                              adresseDialog()
+                          } else {
+                              web.loadUrl(adresse)
+                              web.animate()
+                                  .translationX(0f)
+                                  .alpha(1f)
+                                  .setDuration(260)
+                                  .setInterpolator(AccelerateDecelerateInterpolator())
+                                  .withEndAction { wechselLaeuft = false }
+                                  .start()
+                          }
+                      }
+                      .start()
               }
 
               private fun laden() {
