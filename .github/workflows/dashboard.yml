@@ -97,6 +97,7 @@ jobs:
           import android.annotation.SuppressLint
           import android.net.Uri
           import android.os.Bundle
+          import android.view.MotionEvent
           import android.view.View
           import android.webkit.JsResult
           import android.webkit.WebChromeClient
@@ -107,33 +108,39 @@ jobs:
           import android.widget.Button
           import android.widget.EditText
           import android.widget.TextView
+          import android.widget.Toast
           import androidx.activity.OnBackPressedCallback
           import androidx.appcompat.app.AlertDialog
           import androidx.appcompat.app.AppCompatActivity
+          import kotlin.math.abs
 
           class MainActivity : AppCompatActivity() {
-
               private lateinit var web: WebView
               private lateinit var titel: TextView
               private lateinit var leiste: View
-              private var adresse = ""
+              private var urls = arrayOf("", "")
+              private var page = 0
               private var zeigtOffline = false
+              private var downX = 0f
+              private var downY = 0f
 
-              @SuppressLint("SetJavaScriptEnabled")
+              private val adresse: String get() = urls[page]
+
+              @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   setContentView(R.layout.activity_main)
-
                   web = findViewById(R.id.web)
                   titel = findViewById(R.id.titel)
                   leiste = findViewById(R.id.leiste)
-                  val prefs = getSharedPreferences("dashboard_web", MODE_PRIVATE)
-                  adresse = prefs.getString("url", "") ?: ""
 
-                  // Bildschirm bleibt an, solange das Dashboard offen ist
+                  val prefs = getSharedPreferences("dashboard_web", MODE_PRIVATE)
+                  urls[0] = prefs.getString("url1", prefs.getString("url", "")) ?: ""
+                  urls[1] = prefs.getString("url2", "") ?: ""
+                  page = savedInstanceState?.getInt("page", 0)?.coerceIn(0, 1) ?: 0
+
                   web.keepScreenOn = true
                   web.setBackgroundColor(0xFF0B0D0F.toInt())
-
                   with(web.settings) {
                       javaScriptEnabled = true
                       domStorageEnabled = true
@@ -145,72 +152,81 @@ jobs:
                   }
 
                   web.webChromeClient = object : WebChromeClient() {
-                      override fun onJsAlert(
-                          view: WebView?, url: String?, message: String?, result: JsResult
-                      ): Boolean {
-                          AlertDialog.Builder(this@MainActivity)
-                              .setMessage(message.orEmpty())
+                      override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult): Boolean {
+                          AlertDialog.Builder(this@MainActivity).setMessage(message.orEmpty())
                               .setPositiveButton("OK") { _, _ -> result.confirm() }
-                              .setOnCancelListener { result.cancel() }
-                              .show()
+                              .setOnCancelListener { result.cancel() }.show()
                           return true
                       }
                   }
-
                   web.webViewClient = object : WebViewClient() {
-                      override fun shouldOverrideUrlLoading(
-                          view: WebView?, request: WebResourceRequest?
-                      ): Boolean {
-                          val s = request?.url?.scheme
-                          return s != "http" && s != "https" && s != "file"
+                      override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                          val scheme = request?.url?.scheme
+                          return scheme != "http" && scheme != "https" && scheme != "file"
                       }
-
                       override fun onPageFinished(view: WebView?, url: String?) {
                           zeigtOffline = url?.startsWith("file:///android_asset") == true
-                          titel.text = if (zeigtOffline) "PC offline" else "PC-Dashboard"
+                          updateTitle()
                       }
-
-                      override fun onReceivedError(
-                          view: WebView?, request: WebResourceRequest?, error: WebResourceError?
-                      ) {
+                      override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                           if (request?.isForMainFrame == true && !zeigtOffline) {
                               zeigtOffline = true
-                              titel.text = "PC offline"
-                              view?.loadUrl(
-                                  "file:///android_asset/offline.html?url=" + Uri.encode(adresse)
-                              )
+                              view?.loadUrl("file:///android_asset/offline.html?url=" + Uri.encode(adresse))
                           }
                       }
                   }
 
                   findViewById<Button>(R.id.btnAdresse).setOnClickListener { adresseDialog() }
                   findViewById<Button>(R.id.btnNeu).setOnClickListener { laden() }
-
-                  // Langer Druck auf den Titel: Kopfleiste ausblenden (mehr Platz fuers Dashboard)
                   titel.setOnLongClickListener {
                       leiste.visibility = View.GONE
+                      Toast.makeText(this, "Vollbild – Zurück blendet die Leiste wieder ein", Toast.LENGTH_SHORT).show()
                       true
                   }
-                  // Die ausgeblendete Leiste kommt mit der Zurueck-Taste wieder (siehe unten)
+
+                  web.setOnTouchListener { _, event ->
+                      when (event.action) {
+                          MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y }
+                          MotionEvent.ACTION_UP -> {
+                              val dx = event.x - downX
+                              val dy = event.y - downY
+                              if (abs(dx) > 90 && abs(dx) > abs(dy) * 1.25f) {
+                                  if (dx < 0 && page == 0) wechselSeite(1)
+                                  else if (dx > 0 && page == 1) wechselSeite(0)
+                              }
+                          }
+                      }
+                      false
+                  }
 
                   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                       override fun handleOnBackPressed() {
-                          if (leiste.visibility == View.GONE) {
-                              leiste.visibility = View.VISIBLE
-                          } else if (web.canGoBack() && !zeigtOffline) {
-                              web.goBack()
-                          } else {
-                              finish()
-                          }
+                          if (leiste.visibility == View.GONE) leiste.visibility = View.VISIBLE
+                          else if (web.canGoBack() && !zeigtOffline) web.goBack()
+                          else finish()
                       }
                   })
+                  updateTitle()
+                  if (adresse.isBlank()) adresseDialog() else laden()
+              }
 
+              private fun updateTitle() {
+                  titel.text = if (zeigtOffline) "PC offline · Seite ${page + 1}/2"
+                               else "PC-Dashboard · Seite ${page + 1}/2"
+              }
+
+              private fun wechselSeite(neu: Int) {
+                  if (neu == page) return
+                  page = neu
+                  zeigtOffline = false
+                  updateTitle()
                   if (adresse.isBlank()) adresseDialog() else laden()
               }
 
               private fun laden() {
                   if (adresse.isBlank()) { adresseDialog(); return }
                   zeigtOffline = false
+                  updateTitle()
                   web.loadUrl(adresse)
               }
 
@@ -221,25 +237,27 @@ jobs:
                       setSingleLine(true)
                       setSelection(text.length)
                   }
-                  val b = AlertDialog.Builder(this)
-                      .setTitle("Dashboard-Adresse")
-                      .setMessage("Adresse des PCs inklusive ?key=...")
+                  AlertDialog.Builder(this)
+                      .setTitle("Adresse für Seite ${page + 1}")
+                      .setMessage("Serveradresse inklusive ?key=... eingeben")
                       .setView(eingabe)
                       .setPositiveButton("Speichern") { _, _ ->
-                          var v = eingabe.text.toString().trim()
-                          if (v.isNotEmpty()) {
-                              if (!v.startsWith("http://", true) && !v.startsWith("https://", true)) {
-                                  v = "http://$v"
-                              }
-                              adresse = v
-                              getSharedPreferences("dashboard_web", MODE_PRIVATE)
-                                  .edit().putString("url", v).apply()
+                          var value = eingabe.text.toString().trim()
+                          if (value.isNotEmpty()) {
+                              if (!value.startsWith("http://", true) && !value.startsWith("https://", true)) value = "http://$value"
+                              urls[page] = value
+                              getSharedPreferences("dashboard_web", MODE_PRIVATE).edit()
+                                  .putString("url${page + 1}", value).apply()
                               laden()
                           }
                       }
-                  if (adresse.isNotBlank()) b.setNegativeButton("Abbrechen", null)
-                  else b.setCancelable(false)
-                  b.show()
+                      .setNegativeButton("Abbrechen", null)
+                      .show()
+              }
+
+              override fun onSaveInstanceState(outState: Bundle) {
+                  outState.putInt("page", page)
+                  super.onSaveInstanceState(outState)
               }
 
               override fun onDestroy() {
@@ -268,7 +286,6 @@ jobs:
               android:layout_height="match_parent"
               android:background="#0B0D0F"
               android:orientation="vertical">
-
               <LinearLayout
                   android:id="@+id/leiste"
                   android:layout_width="match_parent"
@@ -278,18 +295,16 @@ jobs:
                   android:orientation="horizontal"
                   android:paddingStart="14dp"
                   android:paddingEnd="6dp">
-
                   <TextView
                       android:id="@+id/titel"
                       android:layout_width="0dp"
                       android:layout_height="wrap_content"
                       android:layout_weight="1"
                       android:maxLines="1"
-                      android:text="PC-Dashboard"
+                      android:text="PC-Dashboard · Seite 1/2"
                       android:textColor="#E6EBEE"
                       android:textSize="16sp"
                       android:textStyle="bold" />
-
                   <Button
                       android:id="@+id/btnAdresse"
                       style="?android:attr/borderlessButtonStyle"
@@ -299,7 +314,6 @@ jobs:
                       android:text="Adresse"
                       android:textAllCaps="false"
                       android:textColor="#19C9CC" />
-
                   <Button
                       android:id="@+id/btnNeu"
                       style="?android:attr/borderlessButtonStyle"
@@ -310,7 +324,6 @@ jobs:
                       android:textColor="#19C9CC"
                       android:textSize="20sp" />
               </LinearLayout>
-
               <WebView
                   android:id="@+id/web"
                   android:layout_width="match_parent"
