@@ -107,7 +107,6 @@ jobs:
           import android.widget.ImageButton
           import android.widget.PopupMenu
           import android.widget.EditText
-          import android.widget.TextView
           import android.widget.Toast
           import androidx.activity.OnBackPressedCallback
           import androidx.appcompat.app.AlertDialog
@@ -115,7 +114,6 @@ jobs:
 
           class MainActivity : AppCompatActivity() {
               private lateinit var web: WebView
-              private lateinit var titel: TextView
               private lateinit var btnMenue: ImageButton
               private var urls = arrayOf("", "")
               private var page = 0
@@ -128,7 +126,6 @@ jobs:
                   super.onCreate(savedInstanceState)
                   setContentView(R.layout.activity_main)
                   web = findViewById(R.id.web)
-                  titel = findViewById(R.id.titel)
                   btnMenue = findViewById(R.id.btnMenue)
                   vollbildAktivieren()
 
@@ -164,8 +161,7 @@ jobs:
                       }
                       override fun onPageFinished(view: WebView?, url: String?) {
                           zeigtOffline = url?.startsWith("file:///android_asset") == true
-                          updateTitle()
-                      }
+                              }
                       override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                           if (request?.isForMainFrame == true && !zeigtOffline) {
                               zeigtOffline = true
@@ -186,10 +182,6 @@ jobs:
                   if (adresse.isBlank()) adresseDialog() else laden()
               }
 
-              private fun updateTitle() {
-                  titel.text = if (zeigtOffline) "PC offline · Seite ${page + 1}/2"
-                               else "PC-Dashboard · Seite ${page + 1}/2"
-              }
 
               private fun vollbildAktivieren() {
                   @Suppress("DEPRECATION")
