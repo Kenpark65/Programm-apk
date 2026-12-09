@@ -104,7 +104,6 @@ jobs:
           import android.webkit.WebResourceRequest
           import android.webkit.WebView
           import android.webkit.WebViewClient
-          import android.widget.Button
           import android.widget.ImageButton
           import android.widget.PopupMenu
           import android.widget.EditText
@@ -175,8 +174,6 @@ jobs:
                       }
                   }
 
-                  findViewById<Button>(R.id.btnAdresse).setOnClickListener { adresseDialog() }
-                  findViewById<Button>(R.id.btnNeu).setOnClickListener { laden() }
                   btnMenue.setOnClickListener { menueOeffnen() }
 
                   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -300,12 +297,7 @@ jobs:
               <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="match_parent" />
               <ImageButton android:id="@+id/btnMenue" android:layout_width="46dp" android:layout_height="46dp" android:layout_gravity="top|end" android:layout_margin="10dp" android:background="@drawable/menu_button_bg" android:contentDescription="Einstellungen und Seitenwechsel" android:padding="11dp" android:src="@drawable/ic_settings" android:tint="#19C9CC" android:elevation="8dp" />
           </FrameLayout>
-              <WebView
-                  android:id="@+id/web"
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_weight="1" />
-          </LinearLayout>
+
           EOF_DATEI
           mkdir -p "$(dirname app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml)"
           cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF_DATEI'
