@@ -107,6 +107,7 @@ jobs:
           import android.widget.ImageButton
           import android.widget.PopupMenu
           import android.widget.EditText
+          import android.widget.LinearLayout
           import android.widget.Toast
           import androidx.activity.OnBackPressedCallback
           import androidx.appcompat.app.AlertDialog
@@ -192,18 +193,16 @@ jobs:
 
               private fun menueOeffnen() {
                   PopupMenu(this, btnMenue).apply {
-                      menu.add(0, 1, 0, "Dashboard – Seite 1")
-                      menu.add(0, 2, 1, "Dashboard – Seite 2")
-                      menu.add(1, 3, 2, "Adresse für Seite 1")
-                      menu.add(1, 4, 3, "Adresse für Seite 2")
-                      menu.add(2, 5, 4, "Aktuelle Seite neu laden")
+                      menu.add(0, 1, 0, "Dashboard")
+                      menu.add(0, 2, 1, "Programmstarter")
+                      menu.add(1, 3, 2, "Adressen verwalten")
+                      menu.add(2, 4, 3, "Aktuelle Seite neu laden")
                       setOnMenuItemClickListener { item ->
                           when (item.itemId) {
                               1 -> seiteWaehlen(0)
                               2 -> seiteWaehlen(1)
-                              3 -> { page = 0; adresseDialog() }
-                              4 -> { page = 1; adresseDialog() }
-                              5 -> laden()
+                              3 -> adressenVerwaltenDialog()
+                              4 -> laden()
                           }
                           true
                       }
@@ -217,6 +216,46 @@ jobs:
                   zeigtOffline = false
                   updateTitle()
                   if (adresse.isBlank()) adresseDialog() else laden()
+              }
+              private fun adressenVerwaltenDialog() {
+                  val container = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(48, 8, 48, 0)
+                  }
+                  val dashboardInput = EditText(this).apply {
+                      hint = "Adresse für Dashboard"
+                      setSingleLine(true)
+                      inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                      setText(urls[0])
+                  }
+                  val starterInput = EditText(this).apply {
+                      hint = "Adresse für Programmstarter"
+                      setSingleLine(true)
+                      inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                      setText(urls[1])
+                  }
+                  container.addView(dashboardInput)
+                  container.addView(starterInput)
+                  AlertDialog.Builder(this)
+                      .setTitle("Adressen verwalten")
+                      .setMessage("Beide Seiten an einem Ort bearbeiten.")
+                      .setView(container)
+                      .setPositiveButton("Speichern") { _, _ ->
+                          fun normalisieren(raw: String): String {
+                              var value = raw.trim()
+                              if (value.isNotEmpty() && !value.startsWith("http://", true) && !value.startsWith("https://", true)) value = "http://$value"
+                              return value
+                          }
+                          urls[0] = normalisieren(dashboardInput.text.toString())
+                          urls[1] = normalisieren(starterInput.text.toString())
+                          getSharedPreferences("dashboard_web", MODE_PRIVATE).edit()
+                              .putString("url1", urls[0])
+                              .putString("url2", urls[1])
+                              .apply()
+                          if (adresse.isNotBlank()) laden() else adresseDialog()
+                      }
+                      .setNegativeButton("Abbrechen", null)
+                      .show()
               }
               private fun laden() {
                   if (adresse.isBlank()) { adresseDialog(); return }
@@ -289,7 +328,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#0B0D0F">
               <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="match_parent" />
-              <ImageButton android:id="@+id/btnMenue" android:layout_width="46dp" android:layout_height="46dp" android:layout_gravity="top|end" android:layout_margin="10dp" android:background="@drawable/menu_button_bg" android:contentDescription="Einstellungen und Seitenwechsel" android:padding="11dp" android:src="@drawable/ic_settings" android:tint="#19C9CC" android:elevation="8dp" />
+              <ImageButton android:id="@+id/btnMenue" android:layout_width="35dp" android:layout_height="35dp" android:layout_gravity="top|end" android:layout_margin="10dp" android:background="@drawable/menu_button_bg" android:contentDescription="Einstellungen und Seitenwechsel" android:padding="8dp" android:src="@drawable/ic_settings" android:tint="#19C9CC" android:elevation="8dp" />
           </FrameLayout>
 
           EOF_DATEI
