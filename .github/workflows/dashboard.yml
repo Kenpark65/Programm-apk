@@ -226,13 +226,13 @@ jobs:
                       hint = "Adresse für Dashboard"
                       setSingleLine(true)
                       inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-                      setText(urls[0])
+                      setText(urls[0].toString() as CharSequence)
                   }
                   val starterInput = EditText(this).apply {
                       hint = "Adresse für Programmstarter"
                       setSingleLine(true)
                       inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-                      setText(urls[1])
+                      setText(urls[1].toString() as CharSequence)
                   }
                   container.addView(dashboardInput)
                   container.addView(starterInput)
