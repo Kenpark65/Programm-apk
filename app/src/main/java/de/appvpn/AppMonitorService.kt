@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import kotlinx.coroutines.*
+import kotlinx.coroutines.currentCoroutineContext
 import java.io.File
 class AppMonitorService : Service() {
  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -26,7 +27,7 @@ class AppMonitorService : Service() {
  private suspend fun loop() {
   val prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE)
   val conf = File(filesDir, MainActivity.CONFIG_FILE)
-  while (isActive) {
+  while (currentCoroutineContext().isActive) {
    try {
     val selected = prefs.getStringSet(MainActivity.SELECTED_APPS, emptySet()) ?: emptySet()
     val pkg = foregroundPackage()
