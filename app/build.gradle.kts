@@ -4,7 +4,7 @@ android {
  compileSdk = 35
  defaultConfig { applicationId = "de.appvpn"; minSdk = 26; targetSdk = 34; versionCode = 2; versionName = "1.1.0" }
  buildFeatures { compose = true }
- compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+ compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17; isCoreLibraryDesugaringEnabled = true }
  kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
@@ -17,6 +17,7 @@ dependencies {
  implementation("androidx.compose.material3:material3")
  implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
- implementation("com.wireguard.android:tunnel:1.0.20250531")
+ implementation("com.wireguard.android:tunnel:1.0.20260102")
+ coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
  debugImplementation("androidx.compose.ui:ui-tooling")
 }
