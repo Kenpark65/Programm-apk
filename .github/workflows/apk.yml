@@ -1,0 +1,16 @@
+name: APK bauen
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: unzip -o familienplaner-apk.zip
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: '8.9' }
+      - run: gradle assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk familienplaner.apk
+      - uses: actions/upload-artifact@v6
+        with: { name: familienplaner-apk, path: familienplaner.apk }
