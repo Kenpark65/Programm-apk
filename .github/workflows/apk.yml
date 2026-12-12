@@ -5,12 +5,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: unzip -o familienplaner-apk.zip
+      - run: unzip -o familienplaner-apk.zip -d fp
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: '8.9' }
-      - run: gradle assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk familienplaner.apk
+      - run: gradle -p fp assembleDebug
       - uses: actions/upload-artifact@v6
-        with: { name: familienplaner-apk, path: familienplaner.apk }
+        with: { name: familienplaner-apk, path: fp/app/build/outputs/apk/debug/app-debug.apk }
